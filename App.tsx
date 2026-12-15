@@ -56,7 +56,9 @@ type Customer = {
 type BrowserPhoto = { uri: string; fileName?: string | null; mimeType?: string | null };
 type AuthUser = { id: string; displayName?: string; email?: string; phone?: string };
 type ThemeMode = 'light' | 'dark';
-const apiUrl = (process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:3001').replace(/\/$/, '');
+const apiUrl = (
+ process.env.EXPO_PUBLIC_API_URL ?? 'https://paisareminder-api.onrender.com'
+).replace(/\/$/, '');
 const authTokenKey = '@hisabkitab/auth-token';
 const themeStorageKey = '@hisabkitab/theme';
 const profileAvatarStoragePrefix = '@hisabkitab/profile-avatar:';

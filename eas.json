@@ -7,6 +7,9 @@
     "preview": {
       "environment": "preview",
       "distribution": "internal",
+      "env": {
+        "EXPO_PUBLIC_API_URL": "https://paisareminder-api.onrender.com"
+      },
       "android": {
         "buildType": "apk"
       }
