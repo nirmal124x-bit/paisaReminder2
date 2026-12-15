@@ -119,6 +119,14 @@ after(async () => {
 });
 
 test('registers accounts, rejects invalid credentials, and protects signed-in routes', async () => {
+  const rootResponse = await fetch(baseUrl);
+  assert.equal(rootResponse.status, 200);
+  assert.deepEqual(await rootResponse.json(), {
+    service: 'PaisaReminder API',
+    status: 'ok',
+    health: '/health',
+  });
+
   const preflightResponse = await fetch(`${baseUrl}/api/auth/register`, {
     method: 'OPTIONS',
     headers: {

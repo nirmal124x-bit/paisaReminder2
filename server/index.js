@@ -400,6 +400,14 @@ app.get('/health', (_request, response) => {
   response.json({ status: 'ok' });
 });
 
+app.get('/', (_request, response) => {
+  response.json({
+    service: 'PaisaReminder API',
+    status: 'ok',
+    health: '/health',
+  });
+});
+
 app.post('/api/auth/register', limitAuthAttempts, async (request, response) => {
   const email = normalizeEmail(request.body?.email);
   const password = typeof request.body?.password === 'string' ? request.body.password : '';
