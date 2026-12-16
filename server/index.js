@@ -20,6 +20,7 @@ const users = new Map();
 const reminders = new Map();
 const sessions = new Map();
 const smsAttempts = new Map();
+const aiDraftAttempts = new Map();
 const emailOtpChallenges = new Map();
 const emailOtpSendAttempts = new Map();
 const emailOtpHashKey = crypto.randomBytes(32);
@@ -245,6 +246,26 @@ const limitSmsNotifications = (request, response, next) => {
   next();
 };
 
+const limitAiDraftRequests = (request, response, next) => {
+  const now = Date.now();
+  const windowMs = 15 * 60 * 1000;
+  for (const [userId, attempt] of aiDraftAttempts) {
+    if (now - attempt.startedAt >= windowMs) aiDraftAttempts.delete(userId);
+  }
+  const userId = request.auth.user.id;
+  const attempt = aiDraftAttempts.get(userId);
+  if (attempt && now - attempt.startedAt < windowMs && attempt.count >= 5) {
+    response.status(429).json({ error: 'AI draft limit reached. Try again in 15 minutes.' });
+    return;
+  }
+  if (!attempt || now - attempt.startedAt >= windowMs) {
+    aiDraftAttempts.set(userId, { startedAt: now, count: 1 });
+  } else {
+    attempt.count += 1;
+  }
+  next();
+};
+
 const isValidReminderDate = (value) => {
   if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
   const [year, month, day] = value.split('-').map(Number);
@@ -406,6 +427,99 @@ app.get('/', (_request, response) => {
     status: 'ok',
     health: '/health',
   });
+});
+
+app.post('/api/ai/reminder-draft', requireAuth, limitAiDraftRequests, async (request, response) => {
+  const body = request.body;
+  const allowedFields = new Set(['language', 'tone']);
+  if (
+    !body ||
+    typeof body !== 'object' ||
+    Array.isArray(body) ||
+    Object.keys(body).some((key) => !allowedFields.has(key)) ||
+    !['en', 'hi'].includes(body.language) ||
+    !['polite', 'friendly', 'firm'].includes(body.tone)
+  ) {
+    response.status(400).json({ error: 'Choose a supported reminder language and tone.' });
+    return;
+  }
+  const apiKey = process.env.GEMINI_API_KEY?.trim();
+  if (!apiKey) {
+    response.status(503).json({ error: 'AI reminder drafting is not configured on the server yet.' });
+    return;
+  }
+
+  const language = body.language === 'hi' ? 'Hindi in Devanagari script' : 'English';
+  const tone = {
+    polite: 'warm and polite',
+    friendly: 'friendly and conversational',
+    firm: 'clear and direct, but respectful',
+  }[body.tone];
+  const systemInstruction = [
+    `Write one concise payment reminder in ${language}.`,
+    `Use a ${tone} tone without pressure, shaming, or threats.`,
+    'Include these exact literal placeholders: {name}, {amount}, and {dueDate}.',
+    'Do not invent, replace, or add any customer details, amounts, dates, or claims.',
+    'Return only the message text, with no quotation marks, labels, or markdown.',
+  ].join(' ');
+
+  let upstreamResponse;
+  try {
+    upstreamResponse = await fetch(
+      'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent',
+      {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          'x-goog-api-key': apiKey,
+        },
+        signal: AbortSignal.timeout(12_000),
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: systemInstruction }] },
+          contents: [{ role: 'user', parts: [{ text: `Language: ${body.language}; tone: ${body.tone}.` }] }],
+          generationConfig: { candidateCount: 1, maxOutputTokens: 120, temperature: 0.5 },
+        }),
+      },
+    );
+  } catch (error) {
+    console.error('Gemini reminder draft request failed:', error?.name ?? 'network error');
+    response.status(502).json({ error: 'The AI service could not be reached. Please try again.' });
+    return;
+  }
+
+  let result;
+  try {
+    result = await upstreamResponse.json();
+  } catch {
+    console.error('Gemini returned an unreadable reminder draft response.');
+    response.status(502).json({ error: 'The AI service returned an unreadable response. Please try again.' });
+    return;
+  }
+  if (!upstreamResponse.ok) {
+    console.error('Gemini reminder draft request was rejected with status:', upstreamResponse.status);
+    response.status(upstreamResponse.status === 429 ? 503 : 502).json({
+      error: upstreamResponse.status === 429
+        ? 'The AI service is busy. Please try again later.'
+        : 'The AI service could not create a draft. Check the server AI configuration.',
+    });
+    return;
+  }
+
+  const draft = result?.candidates?.[0]?.content?.parts
+    ?.map((part) => (typeof part?.text === 'string' ? part.text : ''))
+    .join('')
+    .trim();
+  if (
+    typeof draft !== 'string' ||
+    draft.length > 500 ||
+    !['{name}', '{amount}', '{dueDate}'].every((placeholder) => draft.includes(placeholder))
+  ) {
+    console.error('Gemini returned a reminder draft with an invalid shape.');
+    response.status(502).json({ error: 'The AI returned an invalid draft. Please try again.' });
+    return;
+  }
+
+  response.json({ draft });
 });
 
 app.post('/api/auth/register', limitAuthAttempts, async (request, response) => {

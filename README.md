@@ -49,6 +49,10 @@ Configure `MSG91_AUTH_KEY` and create approved English and Hindi reminder templa
 
 Provider fees and mobile-carrier delivery delays may apply. PaisaReminder only reports provider acceptance, never guaranteed delivery.
 
+## AI reminder drafts
+
+The optional **Draft with AI** action uses Gemini to suggest a polite Hindi or English message template. Set `GEMINI_API_KEY` as a secret in the API host (Render Environment settings); never expose it in the app or an `EXPO_PUBLIC_*` variable. The API accepts only the selected language and tone, so customer names, phone numbers, balances and ledger details are not sent to Gemini. Review and edit each generated draft before using it.
+
 ## Sign-in and secrets
 
 The app uses email and password sign-in. Email OTP requires SMTP settings (`SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_FROM`, and optionally `SMTP_USER` and `SMTP_PASSWORD`). Copy `.env.example` to `.env`; keep `.env`, Firebase service-account keys and all provider credentials private and out of source control. Do not expose credentials to the client or paste them into chat.

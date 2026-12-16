@@ -304,6 +304,7 @@ function AppContent() {
   const [customerReminderChannel, setCustomerReminderChannel] = useState<ReminderChannel>('whatsapp');
   const [customerReminderLanguage, setCustomerReminderLanguage] = useState<ReminderLanguage>('en');
   const [customerReminderMessage, setCustomerReminderMessage] = useState(defaultReminderMessage('en'));
+  const [aiDraftLoading, setAiDraftLoading] = useState(false);
   const [customerWhatsAppOptIn, setCustomerWhatsAppOptIn] = useState(false);
   const [editingCustomerId, setEditingCustomerId] = useState<string | null>(null);
   const [customerSaving, setCustomerSaving] = useState(false);
@@ -907,6 +908,41 @@ function AppContent() {
     setCustomerWhatsAppOptIn(customer?.whatsappOptIn ?? false);
     setSelectedCustomer(null);
     setCustomerModalOpen(true);
+  };
+
+  const generateAiReminderDraft = async () => {
+    if (aiDraftLoading) return;
+    if (!authToken) {
+      Alert.alert('Sign in required', 'Sign in before creating an AI reminder draft.');
+      return;
+    }
+
+    setAiDraftLoading(true);
+    try {
+      const response = await fetch(`${apiUrl}/api/ai/reminder-draft`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${authToken}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ language: customerReminderLanguage, tone: 'polite' }),
+      });
+      const data = await readApiJson<{ draft?: string; error?: string }>(
+        response,
+        'The AI service returned an invalid response.',
+      );
+      if (!response.ok || typeof data.draft !== 'string') {
+        throw new Error(data.error ?? 'Could not create an AI reminder draft.');
+      }
+      setCustomerReminderMessage(data.draft);
+    } catch (error) {
+      Alert.alert(
+        'AI draft unavailable',
+        error instanceof Error ? error.message : 'Could not reach the AI service. Please try again.',
+      );
+    } finally {
+      setAiDraftLoading(false);
+    }
   };
 
   const synchronizeReminder = async (customer: Customer) => {
@@ -1882,7 +1918,28 @@ function AppContent() {
                   </Pressable>
                 ))}
               </View>
-              <Text style={styles.inputLabel}>CUSTOM MESSAGE</Text>
+              <View style={styles.messageLabelRow}>
+                <Text style={styles.inputLabel}>CUSTOM MESSAGE</Text>
+                <Pressable
+                  accessibilityRole="button"
+                  disabled={aiDraftLoading || customerSaving}
+                  onPress={() => void generateAiReminderDraft()}
+                  style={[styles.aiDraftButton, (aiDraftLoading || customerSaving) && styles.disabledButton]}
+                >
+                  {aiDraftLoading ? (
+                    <ActivityIndicator color="#176B50" size="small" />
+                  ) : (
+                    <Text style={styles.aiDraftText}>
+                      {customerReminderLanguage === 'hi' ? 'AI से संदेश बनाएं' : 'Draft with AI'}
+                    </Text>
+                  )}
+                </Pressable>
+              </View>
+              <Text style={styles.aiPrivacyNote}>
+                {customerReminderLanguage === 'hi'
+                  ? 'AI को केवल भाषा भेजी जाती है; ग्राहक की जानकारी आपके डिवाइस पर रहती है।'
+                  : 'Only language and tone go to AI; customer details stay on your device.'}
+              </Text>
               <TextInput
                 multiline
                 maxLength={500}
@@ -2331,6 +2388,10 @@ function createStyles(themeMode: ThemeMode) {
   optInCheckActive: { backgroundColor: '#176B50', borderColor: '#176B50' },
   optInCheckMark: { color: '#FFFFFF', fontSize: 12, fontWeight: '800' },
   optInLabel: { flex: 1, color: colors.body, fontSize: 10, lineHeight: 15 },
+  messageLabelRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  aiDraftButton: { minHeight: 30, justifyContent: 'center', paddingHorizontal: 10, borderRadius: 9, backgroundColor: colors.surfaceSoft, marginBottom: 8 },
+  aiDraftText: { color: colors.accentText, fontSize: 9, fontWeight: '700' },
+  aiPrivacyNote: { color: colors.subtle, fontSize: 9, lineHeight: 13, marginTop: -4, marginBottom: 14 },
   saveButton: { height: 51, borderRadius: 14, backgroundColor: '#176B50', alignItems: 'center', justifyContent: 'center', marginTop: 4 },
   saveButtonText: { color: '#FFFFFF', fontSize: 13, fontWeight: '700' },
   contactHero: { alignItems: 'center', paddingVertical: 6 },

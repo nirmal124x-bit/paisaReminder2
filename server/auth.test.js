@@ -95,6 +95,7 @@ before(async () => {
       SMTP_USER: '',
       SMTP_PASSWORD: '',
       SMTP_FROM: 'HisabKitab <no-reply@example.test>',
+      GEMINI_API_KEY: '',
     },
     stdio: 'ignore',
   });
@@ -169,6 +170,38 @@ test('registers accounts, rejects invalid credentials, and protects signed-in ro
   const registered = await registerResponse.json();
   assert.match(registered.token, /^[A-Za-z0-9_-]{40,}$/);
   assert.equal(registered.user.email, 'shop@example.com');
+
+  const unauthenticatedAiDraft = await fetch(`${baseUrl}/api/ai/reminder-draft`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ language: 'en', tone: 'polite' }),
+  });
+  assert.equal(unauthenticatedAiDraft.status, 401);
+
+  const aiDraftWithCustomerData = await fetch(`${baseUrl}/api/ai/reminder-draft`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${registered.token}`,
+    },
+    body: JSON.stringify({
+      language: 'en',
+      tone: 'polite',
+      customerName: 'Rohan',
+    }),
+  });
+  assert.equal(aiDraftWithCustomerData.status, 400);
+
+  const unconfiguredAiDraft = await fetch(`${baseUrl}/api/ai/reminder-draft`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${registered.token}`,
+    },
+    body: JSON.stringify({ language: 'hi', tone: 'polite' }),
+  });
+  assert.equal(unconfiguredAiDraft.status, 503);
+  assert.match((await unconfiguredAiDraft.json()).error, /not configured/);
 
   const storedUsers = JSON.parse(fs.readFileSync(usersFile, 'utf8'));
   assert.equal(storedUsers.length, 1);
