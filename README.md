@@ -55,14 +55,14 @@ The app uses email and password sign-in. Email OTP requires SMTP settings (`SMTP
 
 Session tokens expire after seven days or when the server restarts. The app keeps customer ledgers locally per account and device; they are not synchronized between devices. The API's JSON authentication and reminder stores are suitable for local development, not public production hosting. Production deployment needs HTTPS, a managed database, backups, durable scheduling and operational monitoring.
 
-## Deploy the API on Render
+## Deploy on Render
 
-The repository includes [render.yaml](./render.yaml), a Render Blueprint for the API.
+The repository includes [render.yaml](./render.yaml), a Render Blueprint for the API and Expo web frontend.
 
 1. Push the repository to GitHub.
 2. In Render, choose **New > Blueprint** and select the repository.
-3. Render deploys `npm run server` and verifies `/health`.
-4. Add the deployed API URL to `CORS_ORIGINS` and to Expo/EAS as `EXPO_PUBLIC_API_URL=https://<your-service>.onrender.com`.
+3. Render deploys the API and the web frontend. The frontend is served at `https://paisa-reminder-web.onrender.com`; its API URL is configured in the Blueprint.
+4. The API allows requests from the deployed frontend and local Expo web development. It exposes `/health` for health checks.
 5. Add provider credentials (`SMTP_*`, `MSG91_*`, or `WHATSAPP_*`) in Render's environment settings only. Do not put them in the app or commit them.
 6. Rebuild the Expo Android app after changing `EXPO_PUBLIC_API_URL`.
 
